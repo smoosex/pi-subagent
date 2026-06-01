@@ -73,6 +73,15 @@ function addUsage(result: SubagentResult, message: PiMessageLike): void {
   result.usage.contextTokens = usageNumber(usage.totalTokens ?? usage.contextTokens ?? result.usage.contextTokens) || result.usage.contextTokens;
 }
 
+function addAssistantMessageMetadata(result: SubagentResult, message: PiMessageLike): void {
+  result.usage.turns += 1;
+  addUsage(result, message);
+  if (!result.model && typeof message.model === "string") result.model = message.model;
+  if (typeof message.stopReason === "string") result.stopReason = message.stopReason;
+  if (typeof message.errorMessage === "string") result.errorMessage = message.errorMessage;
+  result.output = getFinalAssistantText(result.messages);
+}
+
 export function processPiJsonEvent(result: SubagentResult, event: unknown): boolean {
   const item = asRecord(event) as PiJsonEvent | undefined;
   if (!item) return false;
@@ -80,14 +89,7 @@ export function processPiJsonEvent(result: SubagentResult, event: unknown): bool
   if (item.type === "message_end" && item.message) {
     const message = item.message;
     result.messages.push(message);
-    if (message.role === "assistant") {
-      result.usage.turns += 1;
-      addUsage(result, message);
-      if (!result.model && typeof message.model === "string") result.model = message.model;
-      if (typeof message.stopReason === "string") result.stopReason = message.stopReason;
-      if (typeof message.errorMessage === "string") result.errorMessage = message.errorMessage;
-      result.output = getFinalAssistantText(result.messages);
-    }
+    if (message.role === "assistant") addAssistantMessageMetadata(result, message);
     return true;
   }
 
@@ -96,6 +98,9 @@ export function processPiJsonEvent(result: SubagentResult, event: unknown): bool
     // message_end events when present because they carry incremental usage too.
     if (result.messages.length === 0) {
       result.messages.push(...item.messages);
+      for (const message of item.messages) {
+        if (message.role === "assistant") addAssistantMessageMetadata(result, message);
+      }
       result.output = getFinalAssistantText(result.messages);
     }
     return true;

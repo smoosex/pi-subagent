@@ -24,6 +24,38 @@ test("extracts final assistant text from message_end events", () => {
   assert.equal(result.model, "provider/model");
 });
 
+test("extracts assistant metadata from agent_end-only fallback", () => {
+  const result = createInitialResult({ id: "x", agent: "general", task: "json mode fallback" });
+  const changed = processPiJsonEvent(result, {
+    type: "agent_end",
+    messages: [
+      { role: "user", content: "question" },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "final from agent_end" }],
+        usage: { inputTokens: 12, outputTokens: 7, cacheReadInputTokens: 3, cacheCreationInputTokens: 2, cost: { total: 0.02 }, contextTokens: 24 },
+        model: "provider/json-mode-model",
+        stopReason: "stop",
+        errorMessage: "warning text",
+      },
+    ],
+  });
+
+  assert.equal(changed, true);
+  assert.equal(result.output, "final from agent_end");
+  assert.equal(result.messages.length, 2);
+  assert.equal(result.usage.input, 12);
+  assert.equal(result.usage.output, 7);
+  assert.equal(result.usage.cacheRead, 3);
+  assert.equal(result.usage.cacheWrite, 2);
+  assert.equal(result.usage.cost, 0.02);
+  assert.equal(result.usage.contextTokens, 24);
+  assert.equal(result.usage.turns, 1);
+  assert.equal(result.model, "provider/json-mode-model");
+  assert.equal(result.stopReason, "stop");
+  assert.equal(result.errorMessage, "warning text");
+});
+
 test("ignores non-json-shape events", () => {
   const result = createInitialResult({ id: "x", agent: "general", task: "review" });
   assert.equal(processPiJsonEvent(result, { type: "queue_update" }), false);
