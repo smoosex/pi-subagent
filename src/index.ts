@@ -20,6 +20,21 @@ function makeDetails(mode: SubagentDetails["mode"], results: SubagentResult[]): 
   return { mode, results };
 }
 
+function makeUpdateResult(result: SubagentResult): SubagentResult {
+  return {
+    ...result,
+    task: "",
+    messages: [],
+    output: "",
+    stderr: "",
+    usage: { ...result.usage },
+  };
+}
+
+function makeUpdateDetails(mode: SubagentDetails["mode"], results: SubagentResult[]): SubagentDetails {
+  return makeDetails(mode, results.map(makeUpdateResult));
+}
+
 export default function registerSubagent(pi: ExtensionAPI): void {
   const agents = loadBuiltInAgents();
 
@@ -68,7 +83,7 @@ export default function registerSubagent(pi: ExtensionAPI): void {
           signal,
           onUpdate: (updated) => onUpdate?.({
             content: [{ type: "text", text: updated.output || `${updated.agent} ${updated.status}...` }],
-            details: makeDetails("single", [updated]),
+            details: makeUpdateDetails("single", [updated]),
           }),
         });
         const details = makeDetails("single", [result]);
@@ -100,7 +115,7 @@ export default function registerSubagent(pi: ExtensionAPI): void {
         const done = results.filter((result) => result.status === "completed" || result.status === "failed" || result.status === "aborted").length;
         onUpdate?.({
           content: [{ type: "text", text: `Subagents: ${done}/${results.length} finished.` }],
-          details: makeDetails("parallel", [...results]),
+          details: makeUpdateDetails("parallel", results),
         });
       };
       emitParallelUpdate();

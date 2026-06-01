@@ -3,10 +3,26 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { buildPiArgs, buildTaskPrompt, runSubagent } from "../src/runner.ts";
+import { STDERR_CAP } from "../src/limits.ts";
+import { buildChildEnv, buildPiArgs, buildTaskPrompt, runSubagent } from "../src/runner.ts";
 
 test("buildTaskPrompt prefixes task", () => {
   assert.equal(buildTaskPrompt("hello"), "Task: hello");
+});
+
+test("buildChildEnv uses an allowlist", () => {
+  const env = buildChildEnv({
+    PATH: "/bin",
+    HOME: "/tmp/home",
+    OPENAI_API_KEY: "provider-key",
+    SECRET_INTERNAL_TOKEN: "nope",
+  });
+
+  assert.equal(env.PATH, "/bin");
+  assert.equal(env.HOME, "/tmp/home");
+  assert.equal(env.OPENAI_API_KEY, "provider-key");
+  assert.equal(env.PI_SUBAGENT_CHILD, "1");
+  assert.equal(env.SECRET_INTERNAL_TOKEN, undefined);
 });
 
 test("buildPiArgs includes isolation flags, tools, prompt file, and task", () => {
@@ -44,6 +60,22 @@ test("runSubagent reports spawn errors as failures", async () => {
   assert.equal(result.exitCode, 1);
   assert.match(result.errorMessage ?? "", /ENOENT|not\/pi/);
   assert.match(result.stderr, /ENOENT|not\/pi/);
+});
+
+test("runSubagent caps stderr from child processes", async () => {
+  const result = await runSubagent({
+    id: "stderr-cap",
+    agent: { name: "general" },
+    task: "hello",
+    spawnResolver: () => ({
+      command: process.execPath,
+      prefixArgs: ["-e", `process.stderr.write("x".repeat(${STDERR_CAP + 1024})); process.exit(1);`, "--"],
+    }),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.ok(Buffer.byteLength(result.stderr, "utf8") <= STDERR_CAP);
+  assert.match(result.stderr, /stderr truncated/);
 });
 
 test("runSubagent treats non-abort signal termination as failure", async () => {

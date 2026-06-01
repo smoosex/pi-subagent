@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { MAX_MESSAGES, STORED_OUTPUT_CAP } from "../src/limits.ts";
 import { createInitialResult, getFinalAssistantText, processPiJsonEvent } from "../src/runner-events.ts";
 
 test("extracts final assistant text from message_end events", () => {
@@ -54,6 +55,25 @@ test("extracts assistant metadata from agent_end-only fallback", () => {
   assert.equal(result.model, "provider/json-mode-model");
   assert.equal(result.stopReason, "stop");
   assert.equal(result.errorMessage, "warning text");
+});
+
+test("caps stored messages and assistant output", () => {
+  const result = createInitialResult({ id: "x", agent: "general", task: "review" });
+  const largeText = "x".repeat(STORED_OUTPUT_CAP + 1024);
+
+  for (let i = 0; i < MAX_MESSAGES + 5; i++) {
+    processPiJsonEvent(result, {
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: i === MAX_MESSAGES + 4 ? largeText : `answer ${i}` }],
+      },
+    });
+  }
+
+  assert.equal(result.messages.length, MAX_MESSAGES);
+  assert.ok(Buffer.byteLength(result.output, "utf8") <= STORED_OUTPUT_CAP);
+  assert.match(result.output, /subagent output truncated/);
 });
 
 test("ignores non-json-shape events", () => {

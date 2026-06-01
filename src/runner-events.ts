@@ -1,4 +1,6 @@
 import { emptyUsage, type PiMessageLike, type SubagentResult } from "./types.ts";
+import { ERROR_MESSAGE_CAP, MAX_MESSAGES, MESSAGE_TEXT_CAP, STORED_OUTPUT_CAP } from "./limits.ts";
+import { capUtf8String } from "./text-utils.ts";
 
 interface TextLikeContentPart {
   type?: unknown;
@@ -58,6 +60,60 @@ function usageNumber(value: unknown): number {
   return Number(value) || 0;
 }
 
+function capped(value: string, cap: number, label: string): string {
+  return capUtf8String(value, cap, `\n[${label} truncated]`).text;
+}
+
+function capTextContent(value: string): string {
+  return capped(value, MESSAGE_TEXT_CAP, "message text");
+}
+
+function sanitizeContent(content: unknown): unknown {
+  if (typeof content === "string") return capTextContent(content);
+  if (!Array.isArray(content)) return undefined;
+
+  return content.slice(0, 20).map((part: unknown) => {
+    if (typeof part === "string") return capTextContent(part);
+    const item = asRecord(part);
+    if (!item) return {};
+    const type = typeof item.type === "string" ? item.type : undefined;
+    if (type === "text" && typeof item.text === "string") return { type, text: capTextContent(item.text) };
+    return type ? { type } : {};
+  });
+}
+
+function compactUsage(usage: unknown): UsageLike | undefined {
+  const item = asRecord(usage) as UsageLike | undefined;
+  if (!item) return undefined;
+  const cost = asRecord(item.cost);
+  return {
+    input: usageNumber(item.input ?? item.inputTokens),
+    output: usageNumber(item.output ?? item.outputTokens),
+    cacheRead: usageNumber(item.cacheRead ?? item.cacheReadInputTokens),
+    cacheWrite: usageNumber(item.cacheWrite ?? item.cacheCreationInputTokens),
+    cost: usageNumber(cost?.total ?? item.cost),
+    contextTokens: usageNumber(item.totalTokens ?? item.contextTokens),
+  };
+}
+
+function sanitizeMessage(message: PiMessageLike): PiMessageLike {
+  const sanitized: PiMessageLike = {};
+  if (typeof message.role === "string") sanitized.role = capped(message.role, 40, "role");
+  const content = sanitizeContent(message.content);
+  if (content !== undefined) sanitized.content = content;
+  const usage = compactUsage(message.usage);
+  if (usage) sanitized.usage = usage;
+  if (typeof message.model === "string") sanitized.model = capped(message.model, 200, "model");
+  if (typeof message.stopReason === "string") sanitized.stopReason = capped(message.stopReason, 80, "stop reason");
+  if (typeof message.errorMessage === "string") sanitized.errorMessage = capped(message.errorMessage, ERROR_MESSAGE_CAP, "error message");
+  return sanitized;
+}
+
+function pushMessage(result: SubagentResult, message: PiMessageLike): void {
+  result.messages.push(sanitizeMessage(message));
+  if (result.messages.length > MAX_MESSAGES) result.messages.splice(0, result.messages.length - MAX_MESSAGES);
+}
+
 function addUsage(result: SubagentResult, message: PiMessageLike): void {
   const usage = asRecord(message.usage) as UsageLike | undefined;
   if (!usage) return;
@@ -76,10 +132,12 @@ function addUsage(result: SubagentResult, message: PiMessageLike): void {
 function addAssistantMessageMetadata(result: SubagentResult, message: PiMessageLike): void {
   result.usage.turns += 1;
   addUsage(result, message);
-  if (!result.model && typeof message.model === "string") result.model = message.model;
-  if (typeof message.stopReason === "string") result.stopReason = message.stopReason;
-  if (typeof message.errorMessage === "string") result.errorMessage = message.errorMessage;
-  result.output = getFinalAssistantText(result.messages);
+  if (!result.model && typeof message.model === "string") result.model = capped(message.model, 200, "model");
+  if (typeof message.stopReason === "string") result.stopReason = capped(message.stopReason, 80, "stop reason");
+  if (typeof message.errorMessage === "string") result.errorMessage = capped(message.errorMessage, ERROR_MESSAGE_CAP, "error message");
+
+  const text = extractText(message.content).trim();
+  if (text) result.output = capped(text, STORED_OUTPUT_CAP, "subagent output");
 }
 
 export function processPiJsonEvent(result: SubagentResult, event: unknown): boolean {
@@ -88,7 +146,7 @@ export function processPiJsonEvent(result: SubagentResult, event: unknown): bool
 
   if (item.type === "message_end" && item.message) {
     const message = item.message;
-    result.messages.push(message);
+    pushMessage(result, message);
     if (message.role === "assistant") addAssistantMessageMetadata(result, message);
     return true;
   }
@@ -97,11 +155,10 @@ export function processPiJsonEvent(result: SubagentResult, event: unknown): bool
     // Some JSON-mode versions only include final messages on agent_end. Prefer
     // message_end events when present because they carry incremental usage too.
     if (result.messages.length === 0) {
-      result.messages.push(...item.messages);
       for (const message of item.messages) {
+        pushMessage(result, message);
         if (message.role === "assistant") addAssistantMessageMetadata(result, message);
       }
-      result.output = getFinalAssistantText(result.messages);
     }
     return true;
   }
