@@ -23,9 +23,9 @@ test("buildPiArgs includes isolation flags, tools, prompt file, and task", () =>
     assert.ok(args.includes("read,grep"));
     assert.ok(args.includes("--thinking"));
     assert.ok(args.includes("low"));
-    assert.ok(args.includes("--system-prompt"));
+    assert.ok(args.includes("--append-system-prompt"));
     assert.equal(args.at(-1), "Task: Find auth");
-    const promptIndex = args.indexOf("--system-prompt") + 1;
+    const promptIndex = args.indexOf("--append-system-prompt") + 1;
     assert.equal(fs.readFileSync(args[promptIndex], "utf8"), "You are explorer.");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });

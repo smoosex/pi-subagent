@@ -42,10 +42,10 @@ export function buildPiArgs(agent: AgentRunConfig, task: string, tempDir: string
   if (agent.tools?.length) args.push("--tools", agent.tools.join(","));
 
   if (agent.systemPrompt?.trim()) {
-    // Use a prompt file instead of an inline argument so long role prompts do not
-    // hit shell/argv limits and are not echoed in process listings.
+    // Append role prompts so Pi keeps its default tool descriptions and
+    // guidelines. Use a file so long prompts avoid argv limits and process lists.
     const promptPath = writeTempFile(tempDir, `prompt-${safeStem(agent.name)}.md`, agent.systemPrompt);
-    args.push("--system-prompt", promptPath);
+    args.push("--append-system-prompt", promptPath);
   }
 
   const taskPrompt = buildTaskPrompt(task);
