@@ -125,16 +125,47 @@ export async function runSubagent({
     });
 
     const exitCode = await new Promise<number>((resolve) => {
+      let settled = false;
+
+      const appendError = (message: string): void => {
+        result.errorMessage = message;
+        if (!result.stderr.includes(message)) result.stderr += message;
+      };
+
+      const finish = (code: number): void => {
+        if (settled) return;
+        settled = true;
+        resolve(code);
+      };
+
       child.on("error", (error: Error) => {
-        result.stderr += error instanceof Error ? error.message : String(error);
-        resolve(1);
+        appendError(error instanceof Error ? error.message : String(error));
+        finish(1);
       });
 
-      child.on("close", (code: number | null) => {
+      child.on("close", (code: number | null, signalName: NodeJS.Signals | null) => {
+        if (settled) return;
+
         // JSON streams can end without a trailing newline; process the final
         // buffered event before deriving status/output.
         if (stdoutBuffer.trim()) processLine(stdoutBuffer);
-        resolve(code ?? 0);
+
+        if (code !== null) {
+          finish(code);
+          return;
+        }
+
+        if (result.status === "aborted") {
+          finish(1);
+          return;
+        }
+
+        appendError(
+          signalName
+            ? `Child pi was terminated by signal ${signalName}.`
+            : "Child pi exited without an exit code.",
+        );
+        finish(1);
       });
 
       abortHandler = () => {

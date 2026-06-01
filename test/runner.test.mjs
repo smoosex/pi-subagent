@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { buildPiArgs, buildTaskPrompt } from "../src/runner.ts";
+import { buildPiArgs, buildTaskPrompt, runSubagent } from "../src/runner.ts";
 
 test("buildTaskPrompt prefixes task", () => {
   assert.equal(buildTaskPrompt("hello"), "Task: hello");
@@ -30,4 +30,35 @@ test("buildPiArgs includes isolation flags, tools, prompt file, and task", () =>
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("runSubagent reports spawn errors as failures", async () => {
+  const result = await runSubagent({
+    id: "spawn-error",
+    agent: { name: "general" },
+    task: "hello",
+    spawnResolver: () => ({ command: "/definitely/not/pi", prefixArgs: [] }),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.exitCode, 1);
+  assert.match(result.errorMessage ?? "", /ENOENT|not\/pi/);
+  assert.match(result.stderr, /ENOENT|not\/pi/);
+});
+
+test("runSubagent treats non-abort signal termination as failure", async () => {
+  const result = await runSubagent({
+    id: "signal-close",
+    agent: { name: "general" },
+    task: "hello",
+    spawnResolver: () => ({
+      command: process.execPath,
+      prefixArgs: ["-e", "setTimeout(() => process.kill(process.pid, 'SIGTERM'), 10); setTimeout(() => {}, 10_000);", "--"],
+    }),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.errorMessage, "Child pi was terminated by signal SIGTERM.");
+  assert.match(result.stderr, /SIGTERM/);
 });
