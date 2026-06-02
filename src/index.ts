@@ -35,6 +35,11 @@ function makeUpdateDetails(mode: SubagentDetails["mode"], results: SubagentResul
   return makeDetails(mode, results.map(makeUpdateResult));
 }
 
+function makeUpdateText(result: Pick<SubagentResult, "agent" | "label" | "status">): string {
+  const label = result.label ? ` ${result.label}` : "";
+  return `${result.agent}${label} ${result.status}...`;
+}
+
 export default function registerSubagent(pi: ExtensionAPI): void {
   const agents = loadBuiltInAgents();
 
@@ -83,7 +88,7 @@ export default function registerSubagent(pi: ExtensionAPI): void {
           currentModel: ctx.model,
           signal,
           onUpdate: (updated) => onUpdate?.({
-            content: [{ type: "text", text: updated.output || `${updated.agent} ${updated.status}...` }],
+            content: [{ type: "text", text: makeUpdateText(updated) }],
             details: makeUpdateDetails("single", [updated]),
           }),
         });
