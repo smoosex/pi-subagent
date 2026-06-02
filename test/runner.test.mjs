@@ -15,12 +15,26 @@ test("buildChildEnv uses an allowlist", () => {
     PATH: "/bin",
     HOME: "/tmp/home",
     OPENAI_API_KEY: "provider-key",
+    ANTHROPIC_OAUTH_TOKEN: "oauth-token",
+    AWS_BEARER_TOKEN_BEDROCK: "bedrock-token",
+    AZURE_OPENAI_BASE_URL: "https://example.openai.azure.com",
+    AZURE_OPENAI_RESOURCE_NAME: "example",
+    AZURE_OPENAI_DEPLOYMENT_NAME_MAP: "gpt-4o=prod",
+    MOONSHOT_API_KEY: "moonshot-key",
+    PI_SHARE_VIEWER_URL: "https://share.example",
     SECRET_INTERNAL_TOKEN: "nope",
   });
 
   assert.equal(env.PATH, "/bin");
   assert.equal(env.HOME, "/tmp/home");
   assert.equal(env.OPENAI_API_KEY, "provider-key");
+  assert.equal(env.ANTHROPIC_OAUTH_TOKEN, "oauth-token");
+  assert.equal(env.AWS_BEARER_TOKEN_BEDROCK, "bedrock-token");
+  assert.equal(env.AZURE_OPENAI_BASE_URL, "https://example.openai.azure.com");
+  assert.equal(env.AZURE_OPENAI_RESOURCE_NAME, "example");
+  assert.equal(env.AZURE_OPENAI_DEPLOYMENT_NAME_MAP, "gpt-4o=prod");
+  assert.equal(env.MOONSHOT_API_KEY, "moonshot-key");
+  assert.equal(env.PI_SHARE_VIEWER_URL, "https://share.example");
   assert.equal(env.PI_SUBAGENT_CHILD, "1");
   assert.equal(env.SECRET_INTERNAL_TOKEN, undefined);
 });
