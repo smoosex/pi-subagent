@@ -78,12 +78,18 @@ const CHILD_ENV_ALLOWLIST = new Set([
   "AZURE_OPENAI_API_VERSION",
 ]);
 
+export interface CurrentModelReference {
+  provider: string;
+  id: string;
+}
+
 export interface RunSubagentInput {
   id: string;
   agent: AgentRunConfig;
   label?: string;
   task: string;
   cwd?: string;
+  currentModel?: CurrentModelReference;
   signal?: AbortSignal;
   onUpdate?: (result: SubagentResult) => void;
   spawnResolver?: PiSpawnResolver;
@@ -113,10 +119,16 @@ function writeTempFile(dir: string, name: string, content: string): string {
   return filePath;
 }
 
-export function buildPiArgs(agent: AgentRunConfig, task: string, tempDir: string): string[] {
+function modelReference(model: CurrentModelReference | undefined): string | undefined {
+  if (!model?.provider.trim() || !model.id.trim()) return undefined;
+  return `${model.provider}/${model.id}`;
+}
+
+export function buildPiArgs(agent: AgentRunConfig, task: string, tempDir: string, currentModel?: CurrentModelReference): string[] {
   const args = ["--mode", "json", "-p", "--no-session", "--no-extensions"];
 
-  if (agent.model) args.push("--model", agent.model);
+  const selectedModel = agent.model || modelReference(currentModel);
+  if (selectedModel) args.push("--model", selectedModel);
   if (agent.thinking) args.push("--thinking", agent.thinking);
   if (agent.tools?.length) args.push("--tools", agent.tools.join(","));
 
@@ -154,6 +166,7 @@ export async function runSubagent({
   label,
   task,
   cwd,
+  currentModel,
   signal,
   onUpdate,
   spawnResolver = resolvePiSpawn,
@@ -200,7 +213,7 @@ export async function runSubagent({
 
   try {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagent-"));
-    const piArgs = buildPiArgs(agent, task, tempDir);
+    const piArgs = buildPiArgs(agent, task, tempDir, currentModel);
     const invocation = spawnResolver();
     const child = spawn(invocation.command, [...invocation.prefixArgs, ...piArgs], {
       cwd,

@@ -25,7 +25,7 @@ test("buildChildEnv uses an allowlist", () => {
   assert.equal(env.SECRET_INTERNAL_TOKEN, undefined);
 });
 
-test("buildPiArgs includes isolation flags, tools, prompt file, and task", () => {
+test("buildPiArgs includes isolation flags, tools, prompt file, inherited model, and task", () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagent-test-"));
   try {
     const args = buildPiArgs({
@@ -33,8 +33,10 @@ test("buildPiArgs includes isolation flags, tools, prompt file, and task", () =>
       tools: ["read", "grep"],
       thinking: "low",
       systemPrompt: "You are explorer.",
-    }, "Find auth", tmp);
+    }, "Find auth", tmp, { provider: "anthropic", id: "claude-sonnet-4-5" });
     assert.deepEqual(args.slice(0, 5), ["--mode", "json", "-p", "--no-session", "--no-extensions"]);
+    assert.ok(args.includes("--model"));
+    assert.ok(args.includes("anthropic/claude-sonnet-4-5"));
     assert.ok(args.includes("--tools"));
     assert.ok(args.includes("read,grep"));
     assert.ok(args.includes("--thinking"));
@@ -43,6 +45,20 @@ test("buildPiArgs includes isolation flags, tools, prompt file, and task", () =>
     assert.equal(args.at(-1), "Task: Find auth");
     const promptIndex = args.indexOf("--append-system-prompt") + 1;
     assert.equal(fs.readFileSync(args[promptIndex], "utf8"), "You are explorer.");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("buildPiArgs lets agent model override inherited model", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pi-subagent-test-"));
+  try {
+    const args = buildPiArgs({
+      name: "general",
+      model: "openrouter/moonshotai/kimi-k2.6",
+    }, "Review auth", tmp, { provider: "anthropic", id: "claude-sonnet-4-5" });
+    const modelIndex = args.indexOf("--model") + 1;
+    assert.equal(args[modelIndex], "openrouter/moonshotai/kimi-k2.6");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

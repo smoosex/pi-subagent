@@ -80,6 +80,7 @@ export default function registerSubagent(pi: ExtensionAPI): void {
           agent,
           task: params.task,
           cwd: params.cwd ?? ctx.cwd,
+          currentModel: ctx.model,
           signal,
           onUpdate: (updated) => onUpdate?.({
             content: [{ type: "text", text: updated.output || `${updated.agent} ${updated.status}...` }],
@@ -143,6 +144,7 @@ export default function registerSubagent(pi: ExtensionAPI): void {
           label: task.label,
           task: task.task,
           cwd: task.cwd ?? ctx.cwd,
+          currentModel: ctx.model,
           signal,
           onUpdate: (updated) => {
             results[index] = updated;
