@@ -10,6 +10,7 @@ import type { AgentRunConfig, SubagentResult } from "./types.ts";
 
 const SIGKILL_TIMEOUT_MS = 5000;
 const TASK_ARG_LIMIT = 8000;
+const NON_JSON_STDOUT_SAMPLE_CAP = 500;
 
 const CHILD_ENV_ALLOWLIST = new Set([
   "HOME",
@@ -232,6 +233,8 @@ export async function runSubagent({
     emitUpdate({ force: true });
 
     let stdoutBuffer = "";
+    let ignoredStdoutBytes = 0;
+    let ignoredStdoutSample = "";
     let closed = false;
 
     const terminateChild = (): void => {
@@ -241,12 +244,31 @@ export async function runSubagent({
       }, SIGKILL_TIMEOUT_MS);
     };
 
-    const processLine = (line: string): void => {
+    const recordIgnoredStdout = (text: string): void => {
+      const bytes = Buffer.byteLength(text, "utf8");
+      ignoredStdoutBytes += bytes;
+      result.ignoredStdoutBytes = ignoredStdoutBytes;
+      if (ignoredStdoutSample.length < NON_JSON_STDOUT_SAMPLE_CAP) {
+        ignoredStdoutSample = capUtf8String(ignoredStdoutSample + text, NON_JSON_STDOUT_SAMPLE_CAP, "").text;
+      }
+    };
+
+    const hasAssistantOutputOrMessage = (): boolean => {
+      return Boolean(result.output.trim()) || result.messages.some((message) => message.role === "assistant");
+    };
+
+    const nonJsonStdoutMessage = (): string => {
+      const sample = ignoredStdoutSample ? ` First bytes: ${JSON.stringify(ignoredStdoutSample)}` : "";
+      return `Child pi emitted non-JSON stdout output: ${ignoredStdoutBytes} bytes ignored.${sample}`;
+    };
+
+    const processLine = (line: string, rawText = line): void => {
       if (!line.trim()) return;
       let event: unknown;
       try {
         event = JSON.parse(line);
       } catch {
+        recordIgnoredStdout(rawText);
         return;
       }
       if (processPiJsonEvent(result, event)) emitUpdate();
@@ -259,7 +281,7 @@ export async function runSubagent({
       while (newlineIndex !== -1) {
         const line = stdoutBuffer.slice(0, newlineIndex);
         stdoutBuffer = stdoutBuffer.slice(newlineIndex + 1);
-        processLine(line);
+        processLine(line, `${line}\n`);
         newlineIndex = stdoutBuffer.indexOf("\n");
       }
 
@@ -334,6 +356,14 @@ export async function runSubagent({
     result.exitCode = exitCode;
     result.completedAt = Date.now();
     if (result.status !== "aborted") {
+      if (ignoredStdoutBytes > 0) {
+        result.stopReason = "error";
+        appendError(nonJsonStdoutMessage());
+      }
+      if (exitCode === 0 && result.stopReason !== "error" && !hasAssistantOutputOrMessage()) {
+        result.stopReason = "error";
+        appendError("Child pi exited successfully but produced no assistant output.");
+      }
       result.status = exitCode === 0 && result.stopReason !== "error" ? "completed" : "failed";
       if (result.status === "failed" && !result.errorMessage) {
         result.errorMessage = capUtf8String(result.stderr.trim() || `Child pi exited with code ${exitCode}.`, ERROR_MESSAGE_CAP, "\n[error message truncated]").text;

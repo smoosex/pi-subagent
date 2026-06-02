@@ -123,6 +123,43 @@ test("runSubagent caps stderr from child processes", async () => {
   assert.match(result.stderr, /stderr truncated/);
 });
 
+test("runSubagent fails when child emits non-JSON stdout", async () => {
+  const result = await runSubagent({
+    id: "non-json-stdout",
+    agent: { name: "general" },
+    task: "hello",
+    spawnResolver: () => ({
+      command: process.execPath,
+      prefixArgs: ["-e", "process.stdout.write('not json\\n'); process.exit(0);", "--"],
+    }),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stopReason, "error");
+  assert.equal(result.ignoredStdoutBytes, Buffer.byteLength("not json\n"));
+  assert.match(result.errorMessage ?? "", /child pi emitted non-JSON stdout output/i);
+  assert.match(result.stderr, /child pi emitted non-JSON stdout output/i);
+});
+
+test("runSubagent fails when child exits successfully without assistant output", async () => {
+  const result = await runSubagent({
+    id: "no-assistant-output",
+    agent: { name: "general" },
+    task: "hello",
+    spawnResolver: () => ({
+      command: process.execPath,
+      prefixArgs: ["-e", "process.exit(0);", "--"],
+    }),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stopReason, "error");
+  assert.match(result.errorMessage ?? "", /produced no assistant output/);
+  assert.match(result.stderr, /produced no assistant output/);
+});
+
 test("runSubagent treats non-abort signal termination as failure", async () => {
   const result = await runSubagent({
     id: "signal-close",

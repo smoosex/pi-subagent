@@ -67,6 +67,7 @@ export interface SubagentResult {
   messages: PiMessageLike[];
   output: string;
   stderr: string;
+  ignoredStdoutBytes?: number;
   usage: UsageStats;
   startedAt: number;
   completedAt?: number;
