@@ -1,13 +1,12 @@
 import type { AgentToolResult, AgentToolUpdateCallback, ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { loadBuiltInAgents, describeAgents } from "./agents.ts";
+import { getMaxConcurrency } from "./config.ts";
 import { mapConcurrent } from "./concurrency.ts";
 import { renderCall, renderResult } from "./render.ts";
 import { runSubagent } from "./runner.ts";
 import { SubagentParams, type SubagentDetails, type SubagentParamsInput } from "./schema.ts";
 import { createPendingResult, isResultError, type SubagentResult } from "./types.ts";
 import { formatFinalText, resultText, validateMode } from "./tool-helpers.ts";
-
-const MAX_CONCURRENCY = 3;
 
 type SubagentToolResult = AgentToolResult<SubagentDetails> & { isError?: boolean };
 type SubagentUpdate = AgentToolUpdateCallback<SubagentDetails>;
@@ -126,7 +125,7 @@ export default function registerSubagent(pi: ExtensionAPI): void {
       };
       emitParallelUpdate();
 
-      const completed = await mapConcurrent(taskItems, MAX_CONCURRENCY, async (task, index) => {
+      const completed = await mapConcurrent(taskItems, getMaxConcurrency(), async (task, index) => {
         const agent = agents.get(task.agent);
         if (!agent) {
           const failed: SubagentResult = {

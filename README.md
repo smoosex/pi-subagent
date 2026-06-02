@@ -52,7 +52,7 @@ Parallel subagents:
 }
 ```
 
-Parallel mode runs with bounded concurrency and waits for all results before returning to the main agent.
+Parallel mode runs with bounded concurrency and waits for all results before returning to the main agent. The default max concurrency is `5`; override it with `PI_SUBAGENT_MAX_CONCURRENCY`.
 
 ## Design constraints
 
