@@ -341,6 +341,14 @@ export async function runSubagent({
     }
     emitUpdate({ force: true, includeMessages: true });
     return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    result.status = result.status === "aborted" ? "aborted" : "failed";
+    result.exitCode = 1;
+    result.completedAt = Date.now();
+    appendError(message);
+    emitUpdate({ force: true, includeMessages: true });
+    return result;
   } finally {
     if (abortHandler) signal?.removeEventListener("abort", abortHandler);
     if (killTimer) clearTimeout(killTimer);

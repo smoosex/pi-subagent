@@ -92,6 +92,21 @@ test("runSubagent reports spawn errors as failures", async () => {
   assert.match(result.stderr, /ENOENT|not\/pi/);
 });
 
+test("runSubagent reports synchronous spawn throws as failures", async () => {
+  const result = await runSubagent({
+    id: "spawn-throw",
+    agent: { name: "general" },
+    task: "hello",
+    cwd: `/tmp/${String.fromCharCode(0)}bad`,
+    spawnResolver: () => ({ command: process.execPath, prefixArgs: [] }),
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.exitCode, 1);
+  assert.match(result.errorMessage ?? "", /cwd|null bytes|ERR_INVALID_ARG_VALUE/);
+  assert.match(result.stderr, /cwd|null bytes|ERR_INVALID_ARG_VALUE/);
+});
+
 test("runSubagent caps stderr from child processes", async () => {
   const result = await runSubagent({
     id: "stderr-cap",
