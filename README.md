@@ -57,6 +57,7 @@ Parallel mode runs with bounded concurrency and waits for all results before ret
 ## Design constraints
 
 - Child runs use isolated `pi --mode json --no-session --no-extensions` processes.
+- Because child runs disable extension discovery, subagents do not support providers registered by Pi extensions. Use built-in providers or providers configured in `~/.pi/agent/models.json` for subagent child models.
 - Child roles are read-only (`read`, `grep`, `find`, `ls`).
 - Results must include evidence according to each role prompt.
 - The main agent remains responsible for synthesis and final judgment.
