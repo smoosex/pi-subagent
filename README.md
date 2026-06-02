@@ -5,17 +5,11 @@ Minimal Pi extension that adds a synchronous `subagent` tool with two built-in r
 - `explorer` — read-only codebase exploration, similar to Claude Code `Explore`, Codex `explorer`, and opencode `explore`.
 - `general` — read-only general analysis/review for independent perspectives such as security, performance, and conventions.
 
-The extension is intentionally small: no background jobs, no recursive subagents, no custom roles, and no file-writing worker in v1.
-
 ## Install / run locally
 
-From this directory:
-
 ```bash
-pi -e .
+pi install npm:@smoose/pi-subagent
 ```
-
-Or install as a Pi package once published/available through your package source.
 
 ## Tool usage
 
@@ -61,12 +55,3 @@ Parallel mode runs with bounded concurrency and waits for all results before ret
 - Child roles are read-only (`read`, `grep`, `find`, `ls`).
 - Results must include evidence according to each role prompt.
 - The main agent remains responsible for synthesis and final judgment.
-
-## Development
-
-The extension source is TypeScript and Pi loads `src/index.ts` directly.
-
-```bash
-npm test
-npm run typecheck
-```

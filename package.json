@@ -1,5 +1,5 @@
 {
-  "name": "pi-subagent",
+  "name": "@smoose/pi-subagent",
   "version": "0.1.0",
   "description": "Minimal Pi subagent extension with explorer and general roles.",
   "type": "module",
@@ -21,6 +21,14 @@
     "pi-package"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/smoosex/pi-subagent.git"
+  },
+  "homepage": "https://github.com/smoosex/pi-subagent",
+  "bugs": {
+    "url": "https://github.com/smoosex/pi-subagent/issues"
+  },
   "peerDependencies": {
     "@earendil-works/pi-agent-core": ">=0.77.0",
     "@earendil-works/pi-ai": ">=0.77.0",
